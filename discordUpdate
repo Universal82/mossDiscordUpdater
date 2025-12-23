@@ -1,0 +1,63 @@
+#!/bin/sh
+
+force_update=0;
+
+ping www.discord.com -i 0.02 -c 10 > /dev/null;
+
+if [[ $? != 0 ]]; then
+  echo "Cannot connect to discord.com! Exiting to preserve current installation.";
+  exit -1;
+fi;
+
+for x in $@; do
+  if [[ $x == "-f" ]]; then
+    force_update=1;
+  fi;
+done;
+
+function updateDiscord() {
+  set -e
+  echo "Removing old Discord files..."
+  sudo rm -rf /opt/Discord > /dev/null
+  echo "Removing old links..."
+  sudo rm -f /usr/bin/discord & sudo rm -f /bin/discord & sudo rm -f /usr/share/discord
+  echo "Making temporory directory..."
+  sudo mkdir -p /tmp/moss > /dev/null
+  echo "Getting newest package..."
+  sudo wget "https://discord.com/api/download?platform=linux&format=tar.gz" -O /tmp/moss/discordTemp.tar.gz
+  echo "Moving into temporary directory..."
+  cd /tmp/moss > /dev/null
+  echo "Extracting new installation..."
+  sudo tar xvfz /tmp/moss/discordTemp.tar.gz > /dev/null
+  echo "Moving new Discord installation to /opt..."
+  sudo mv /tmp/moss/Discord /opt > /dev/null
+  echo "Linking Discord executable..."
+  sudo ln -sf /opt/Discord/Discord /usr/bin/discord > /dev/null
+  sudo ln -sf /opt/Discord/Discord /bin/discord > /dev/null
+  echo "Linking Discord directory..."
+  sudo ln -sf /opt/Discord /usr/share/discord > /dev/null
+  echo "Linking Discord desktop file..."
+  sudo ln -sf /opt/Discord/discord.desktop /usr/share/applications/discord.desktop
+  echo "Redirecting Discord desktop icon..."
+  sudo sed -i "s|Icon=discord|Icon=/opt/Discord/discord.png|g" /opt/Discord/discord.desktop
+  echo "Cleaning up..."
+  sudo rm -rf /tmp/moss
+  echo "Done!!"
+}
+
+latest=$(wget -q --header="Accept: application/json" -O - "https://discord.com/api/updates?platform=linux&format=tar.gz" | jq -r ".name");
+current=$(cat /opt/Discord/resources/build_info.json | jq -r ".version");
+
+if [[ $force_update == 1 ]]; then
+  echo "Forcing discord update...";
+  updateDiscord;
+else
+  if [[ $current == $latest ]]; then
+    echo "Discord is up to date!";
+    echo $latest "==" $current;
+  else
+    echo "Updating Discord!";
+    echo $latest "!=" $current;
+    updateDiscord;
+  fi;
+fi;
